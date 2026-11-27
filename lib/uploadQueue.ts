@@ -15,7 +15,15 @@ import { browserDb } from "@/lib/supabase/browser";
 
 export interface PendingPhoto {
   key: string;
-  blob: Blob;
+  /**
+   * Bytes de la foto ya comprimida. Se guardan como ArrayBuffer y NO como Blob:
+   * en algunas versiones de Safari (iPhone) un Blob leído de IndexedDB se envía
+   * vacío (0 bytes) y el servidor lo rechaza para siempre.
+   */
+  bytes?: ArrayBuffer;
+  type?: string;
+  /** Formato anterior (solo registros guardados antes de esta versión). */
+  blob?: Blob;
   width: number;
   height: number;
   challengeId: string | null;
@@ -140,16 +148,47 @@ async function refreshCounts() {
 
 // ---------- subida ----------
 
+/** Error que no se arregla reintentando: la foto queda "trabada" con este mensaje. */
+class FatalUploadError extends Error {}
+
+const DAMAGED = "Esta foto se dañó en el celular y no se pudo recuperar. Si la tienes en tu galería, súbela desde ahí.";
+
+/** Obtiene los bytes de la foto; migra registros viejos (Blob) a bytes. */
+async function readBytes(item: PendingPhoto): Promise<ArrayBuffer> {
+  if (item.bytes && item.bytes.byteLength > 0) return item.bytes;
+  if (item.blob) {
+    let bytes: ArrayBuffer | null = null;
+    try {
+      bytes = await item.blob.arrayBuffer();
+    } catch {
+      bytes = null;
+    }
+    if (bytes && bytes.byteLength > 0) {
+      // Rescatada: se guarda como bytes para que los próximos intentos no dependan del Blob.
+      await putItem({ ...item, bytes, type: item.blob.type || "image/jpeg", blob: undefined });
+      return bytes;
+    }
+  }
+  throw new FatalUploadError(DAMAGED);
+}
+
 async function uploadOne(item: PendingPhoto): Promise<number> {
-  const contentType = item.blob.type || "image/jpeg";
+  const bytes = await readBytes(item);
+  const contentType = item.type || item.blob?.type || "image/jpeg";
   const { path, token } = await api<{ path: string; token: string }>("/api/upload-url", {
     method: "POST",
     json: { contentType, capturedAt: item.capturedAt },
   });
+  // Se envían los bytes directamente (sin formulario multipart).
   const { error } = await browserDb()
     .storage.from("media")
-    .uploadToSignedUrl(path, token, item.blob, { contentType, upsert: false });
-  if (error) throw new Error(error.message);
+    .uploadToSignedUrl(path, token, bytes, { contentType, upsert: false });
+  if (error) {
+    const status = Number((error as { status?: number; statusCode?: string }).status ?? (error as { statusCode?: string }).statusCode);
+    if (status >= 400 && status < 500 && status !== 408 && status !== 429)
+      throw new FatalUploadError(`El servidor rechazó la foto (${error.message}).`);
+    throw new Error(error.message);
+  }
   const r = await api<{ photoCount: number }>("/api/photos", {
     method: "POST",
     json: {
@@ -188,6 +227,11 @@ export async function pump(): Promise<void> {
         set({ photoCount: count, waitingSignal: false });
         await refreshCounts();
       } catch (e) {
+        if (e instanceof FatalUploadError) {
+          await putItem({ ...item, fatal: e.message });
+          await refreshCounts();
+          continue;
+        }
         if (e instanceof ApiError && e.status === 401) break; // sin nombre elegido: esperar
         if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) {
           await putItem({ ...item, fatal: e.message });
@@ -220,9 +264,12 @@ export function addPhotos(files: File[], challengeId: string | null) {
       const capturedAt = new Date(file.lastModified || Date.now()).toISOString();
       try {
         const p = await prepareImage(file);
+        const bytes = await p.blob.arrayBuffer();
+        if (!bytes.byteLength) throw new Error("la foto llegó vacía");
         await putItem({
           key: crypto.randomUUID(),
-          blob: p.blob,
+          bytes,
+          type: p.blob.type || "image/jpeg",
           width: p.width,
           height: p.height,
           challengeId,
