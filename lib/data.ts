@@ -57,7 +57,7 @@ export async function signedUrls(paths: string[], opts?: { download?: boolean })
   return map;
 }
 
-async function downloadImage(path: string): Promise<ImageData> {
+export async function loadImage(path: string): Promise<ImageData> {
   const { data: blob, error } = await db().storage.from(BUCKET).download(path);
   if (error || !blob) throw new Error(`No se pudo leer la imagen: ${error?.message}`);
   const mediaType = (["image/jpeg", "image/png", "image/webp"].includes(blob.type) ? blob.type : "image/jpeg") as MediaType;
@@ -73,14 +73,14 @@ export async function getPeople(): Promise<PersonRow[]> {
 // Las fotos de referencia casi no cambian: se guardan en memoria del servidor.
 const refCache = new Map<string, ImageData>();
 
-async function getRefs(): Promise<RefPerson[]> {
+export async function getRefs(): Promise<RefPerson[]> {
   const people = await getPeople();
   const refs: RefPerson[] = [];
   for (const p of people) {
     let img = refCache.get(p.photo_path);
     if (!img) {
       try {
-        img = await downloadImage(p.photo_path);
+        img = await loadImage(p.photo_path);
         refCache.set(p.photo_path, img);
       } catch {
         continue; // una referencia rota no debe impedir calificar
@@ -104,7 +104,7 @@ export async function scorePhoto(photoId: string): Promise<void> {
   const photo = claimed as PhotoRow;
 
   try {
-    const [image, refs, event] = await Promise.all([downloadImage(photo.storage_path), getRefs(), getEvent()]);
+    const [image, refs, event] = await Promise.all([loadImage(photo.storage_path), getRefs(), getEvent()]);
     let challenge: string | undefined;
     if (photo.challenge_id) {
       const { data: c } = await db().from("challenges").select("title").eq("id", photo.challenge_id).maybeSingle();
