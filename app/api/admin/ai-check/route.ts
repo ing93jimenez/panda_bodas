@@ -7,6 +7,7 @@ import { getEvent, loadImage, getRefs } from "@/lib/data";
 import { scoreWithClaude } from "@/lib/ai/claude";
 import { scoreWithGemini } from "@/lib/ai/gemini";
 import { fail, ok } from "@/lib/http";
+import { GoogleGenAI } from "@google/genai";
 
 export const maxDuration = 60;
 
@@ -52,5 +53,17 @@ export async function GET(req: Request) {
     run("gemini", scoreWithGemini, env.geminiModel()),
     run("claude", scoreWithClaude, env.claudeModel()),
   ]);
-  return ok({ refs: refs.length, gemini, claude });
+  // Modelos de Gemini disponibles con esta clave (para elegir uno válido).
+  let geminiModels: string[] = [];
+  try {
+    const g = new GoogleGenAI({ apiKey: env.geminiKey()! });
+    const pager = await g.models.list({ config: { pageSize: 200 } });
+    for await (const m of pager) {
+      if (m.supportedActions?.includes("generateContent") && m.name) geminiModels.push(m.name.replace("models/", ""));
+    }
+    geminiModels = geminiModels.filter((n) => n.includes("flash") || n.includes("pro"));
+  } catch (e) {
+    geminiModels = [`error: ${e instanceof Error ? e.message : String(e)}`];
+  }
+  return ok({ refs: refs.length, gemini, claude, geminiModels });
 }
