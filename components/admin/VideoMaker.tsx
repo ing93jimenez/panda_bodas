@@ -17,7 +17,9 @@ export function VideoMaker({ state, onDone }: { state: AdminState; onDone: () =>
   const max = Math.min(50, ranked.length);
   const [count, setCount] = useState(Math.min(10, max));
   const [format, setFormat] = useState<VideoFormat>("16:9");
-  const [spp, setSpp] = useState(4);
+  /** Duración total deseada del video, en segundos (1 minuto por defecto). */
+  const [duration, setDuration] = useState(60);
+  const [useSong, setUseSong] = useState(true);
   const [music, setMusic] = useState<File | null>(null);
   const [songBusy, setSongBusy] = useState("");
   const ended = state.event.status === "ended";
@@ -30,6 +32,10 @@ export function VideoMaker({ state, onDone }: { state: AdminState; onDone: () =>
   const [withMessages, setWithMessages] = useState(true);
   const usedMessages = withMessages ? featured : [];
   const segmentCount = buildSegments(Math.min(count, max), usedMessages.length).length;
+  // El tiempo se reparte entre las fotos (y dedicatorias): más tiempo por foto si son pocas.
+  const fixed = estimateDuration(0, 0); // portada + cierre
+  const spp = Math.min(15, Math.max(1.5, (duration - fixed) / Math.max(1, segmentCount)));
+  const realDuration = Math.round(estimateDuration(segmentCount, spp));
 
   const chosen = ranked.slice(0, count);
   // Durante la fiesta el video dice "Va ganando: X"; al final, el ganador oficial.
@@ -125,7 +131,7 @@ export function VideoMaker({ state, onDone }: { state: AdminState; onDone: () =>
         subtitle: formatDate(state.event.event_date),
         winnerName: winner,
         mode: ended ? "final" : "live",
-        music: await songFile(),
+        music: useSong ? await songFile() : null,
         secondsPerPhoto: spp,
         messages: usedMessages.map((m) => ({ name: m.name, body: m.body })),
         canvas: canvasRef.current ?? undefined,
@@ -170,9 +176,22 @@ export function VideoMaker({ state, onDone }: { state: AdminState; onDone: () =>
           <span className="text-muted text-xs">Las {count} mejores calificadas (de {ranked.length})</span>
         </label>
         <label className="flex flex-col gap-1 text-sm">
-          <span className="font-semibold">Segundos por foto: {spp}</span>
-          <input type="range" min={2} max={7} value={spp} onChange={(e) => setSpp(+e.target.value)} disabled={busy} />
-          <span className="text-muted text-xs">Duración aprox.: {Math.round(estimateDuration(segmentCount, spp))} s</span>
+          <span className="font-semibold">
+            Duración del video: {Math.floor(duration / 60)}:{String(duration % 60).padStart(2, "0")} min
+          </span>
+          <input
+            type="range"
+            min={20}
+            max={180}
+            step={5}
+            value={duration}
+            onChange={(e) => setDuration(+e.target.value)}
+            disabled={busy}
+          />
+          <span className="text-muted text-xs">
+            Cada foto: {spp.toFixed(1)} s en pantalla
+            {realDuration !== duration && ` · duración real ${realDuration} s (mín. 1.5 s / máx. 15 s por foto)`}
+          </span>
         </label>
         <div className="flex flex-col gap-1 text-sm">
           <span className="font-semibold">Formato</span>
@@ -223,6 +242,10 @@ export function VideoMaker({ state, onDone }: { state: AdminState; onDone: () =>
             />
           </label>
           <span className="text-muted text-xs">Se repite si es más corta y se desvanece al final. Se guarda una vez y la usan todos los videos.</span>
+          <label className="flex items-center gap-2 text-xs mt-1">
+            <input type="checkbox" checked={useSong} onChange={(e) => setUseSong(e.target.checked)} disabled={busy} />
+            Usar la canción guardada (desmárcalo para un video sin música y poner la canción aparte, p. ej. desde Apple Music)
+          </label>
         </div>
       </div>
 
