@@ -15,10 +15,10 @@ function formatDate(d: string | null) {
 export function VideoMaker({ state, onDone }: { state: AdminState; onDone: () => void }) {
   const ranked = state.photos.filter((p) => p.rank != null && p.url).sort((a, b) => a.rank! - b.rank!);
   const max = Math.min(50, ranked.length);
-  const [count, setCount] = useState(Math.min(10, max));
+  const [count, setCount] = useState(Math.min(20, max));
   const [format, setFormat] = useState<VideoFormat>("16:9");
-  /** Duración total deseada del video, en segundos (1 minuto por defecto). */
-  const [duration, setDuration] = useState(60);
+  /** Duración total deseada del video, en segundos (3 minutos por defecto). */
+  const [duration, setDuration] = useState(180);
   const [useSong, setUseSong] = useState(true);
   const [music, setMusic] = useState<File | null>(null);
   const [songBusy, setSongBusy] = useState("");
@@ -34,7 +34,7 @@ export function VideoMaker({ state, onDone }: { state: AdminState; onDone: () =>
   const segmentCount = buildSegments(Math.min(count, max), usedMessages.length).length;
   // El tiempo se reparte entre las fotos (y dedicatorias): más tiempo por foto si son pocas.
   const fixed = estimateDuration(0, 0); // portada + cierre
-  const spp = Math.min(15, Math.max(1.5, (duration - fixed) / Math.max(1, segmentCount)));
+  const spp = Math.min(20, Math.max(1.5, (duration - fixed) / Math.max(1, segmentCount)));
   const realDuration = Math.round(estimateDuration(segmentCount, spp));
 
   const chosen = ranked.slice(0, count);
@@ -182,7 +182,7 @@ export function VideoMaker({ state, onDone }: { state: AdminState; onDone: () =>
           <input
             type="range"
             min={20}
-            max={180}
+            max={240}
             step={5}
             value={duration}
             onChange={(e) => setDuration(+e.target.value)}
@@ -190,7 +190,7 @@ export function VideoMaker({ state, onDone }: { state: AdminState; onDone: () =>
           />
           <span className="text-muted text-xs">
             Cada foto: {spp.toFixed(1)} s en pantalla
-            {realDuration !== duration && ` · duración real ${realDuration} s (mín. 1.5 s / máx. 15 s por foto)`}
+            {realDuration !== duration && ` · duración real ${realDuration} s (mín. 1.5 s / máx. 20 s por foto)`}
           </span>
         </label>
         <div className="flex flex-col gap-1 text-sm">
