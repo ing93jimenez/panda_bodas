@@ -54,6 +54,16 @@ describe("scoreImage", () => {
     expect(r.people_present).toEqual(["Laura"]);
   });
 
+  it("acepta nombres con el papel entre paréntesis o con otras mayúsculas", async () => {
+    const r = await scoreImage({ image: img, refs }, {
+      claude: async () => {
+        throw new Error("sin saldo");
+      },
+      gemini: async () => ({ ...good, people_present: ["Laura (Novia)", "SEBAS", "Horus (Perro)"] }),
+    });
+    expect(r.people_present).toEqual(["Laura", "Sebas"]);
+  });
+
   it("reporta ambos errores si los dos fallan", async () => {
     await expect(
       scoreImage({ image: img }, {

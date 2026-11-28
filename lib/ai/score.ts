@@ -18,9 +18,14 @@ export async function scoreImage(
   input: ScoreInput,
   scorers: { claude: Scorer; gemini: Scorer } = { claude: scoreWithClaude, gemini: scoreWithGemini },
 ): Promise<ScoreOutcome> {
-  const refs = new Set((input.refs ?? []).map((r) => r.name));
-  // Solo se aceptan nombres que existan en las referencias.
-  const clean = (r: ScoreResult): ScoreResult => ({ ...r, people_present: [...new Set(r.people_present)].filter((n) => refs.has(n)) });
+  // Solo se aceptan nombres que existan en las referencias. Algunos modelos devuelven
+  // "Laura (Novia)" o cambian mayúsculas: se normaliza al nombre exacto de la referencia.
+  const norm = (n: string) => n.replace(/\s*\(.*\)\s*$/, "").trim().toLocaleLowerCase("es");
+  const byNorm = new Map((input.refs ?? []).map((r) => [norm(r.name), r.name]));
+  const clean = (r: ScoreResult): ScoreResult => ({
+    ...r,
+    people_present: [...new Set(r.people_present.map((n) => byNorm.get(norm(n))).filter((n): n is string => !!n))],
+  });
   let claudeError: unknown;
   try {
     return { ...clean(await scorers.claude(input)), provider: "claude" };

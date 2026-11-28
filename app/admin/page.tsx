@@ -11,6 +11,7 @@ import { VideoMaker } from "@/components/admin/VideoMaker";
 import { ChallengesAdmin } from "@/components/admin/ChallengesAdmin";
 import { MessagesAdmin } from "@/components/admin/MessagesAdmin";
 import { PeopleAdmin } from "@/components/admin/PeopleAdmin";
+import { AiCheck } from "@/components/admin/AiCheck";
 import type { AdminState } from "@/components/admin/types";
 
 type Tab = "resumen" | "invitados" | "personas" | "fotos" | "retos" | "dedicatorias" | "video";
@@ -227,6 +228,7 @@ function Summary({ state, onChange }: { state: AdminState; onChange: () => void 
           <li>🤖 Claude: {state.stats.byProvider.claude} · Gemini: {state.stats.byProvider.gemini}</li>
           <li>👥 {state.guests.filter((g) => g.claimed).length} de {state.guests.length} invitados conectados</li>
         </ul>
+        <AiCheck />
       </section>
 
       <section>

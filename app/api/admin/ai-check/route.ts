@@ -1,5 +1,4 @@
 import { connection } from "next/server";
-import { timingSafeEqual } from "node:crypto";
 import { isAdmin } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { db } from "@/lib/supabase/admin";
@@ -11,20 +10,13 @@ import { GoogleGenAI } from "@google/genai";
 
 export const maxDuration = 60;
 
-function pinOk(pin: string | null) {
-  if (!pin) return false;
-  const a = Buffer.from(pin);
-  const b = Buffer.from(env.adminPin());
-  return a.length === b.length && timingSafeEqual(a, b);
-}
-
 /**
  * Prueba real de las dos IA con una foto de la boda (no guarda nada).
  * Sirve para confirmar que Gemini responde antes de necesitarlo como respaldo.
  */
-export async function GET(req: Request) {
+export async function GET() {
   await connection();
-  if (!(await isAdmin()) && !pinOk(new URL(req.url).searchParams.get("pin"))) return fail("No autorizado", 401);
+  if (!(await isAdmin())) return fail("No autorizado", 401);
 
   const { data: photo } = await db()
     .from("photos")
