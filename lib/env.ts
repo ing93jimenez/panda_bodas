@@ -11,5 +11,5 @@ export const env = {
   anthropicKey: () => process.env.ANTHROPIC_API_KEY,
   geminiKey: () => process.env.GEMINI_API_KEY,
   claudeModel: () => process.env.CLAUDE_MODEL || "claude-opus-5-5",
-  geminiModel: () => process.env.GEMINI_MODEL || "gemini-flash-latest",
+  geminiModel: () => process.env.GEMINI_MODEL || "gemini-3.5-flash",
 };
