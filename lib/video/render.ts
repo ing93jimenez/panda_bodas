@@ -15,6 +15,8 @@ export interface RenderOptions {
   title: string; // nombres de los novios
   subtitle?: string; // fecha
   winnerName?: string | null;
+  /** "live": video durante la fiesta ("Va ganando…", sin revelar al ganador). */
+  mode?: "final" | "live";
   /** Dedicatorias destacadas que se intercalan entre las fotos. */
   messages?: { name: string; body: string }[];
   music?: File | null;
@@ -75,6 +77,7 @@ const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 /** Genera el video en el navegador (Canvas + MediaRecorder). Devuelve el archivo listo para subir. */
 export async function renderVideo(opts: RenderOptions): Promise<{ blob: Blob; ext: "mp4" | "webm"; mime: string }> {
   const { photos, format, title, subtitle, winnerName, music, onProgress } = opts;
+  const live = opts.mode === "live";
   const spp = opts.secondsPerPhoto ?? 4;
   const [W, H] = format === "16:9" ? [1920, 1080] : [1080, 1920];
   const canvas = opts.canvas ?? document.createElement("canvas");
@@ -275,7 +278,7 @@ export async function renderVideo(opts: RenderOptions): Promise<{ blob: Blob; ex
         text(title, W / 2, H / 2 - 40 * s, 110 * s, { alpha: a });
         text("❦", W / 2, H / 2 + 60 * s, 50 * s, { color: GOLD, alpha: a });
         if (subtitle) text(subtitle, W / 2, H / 2 + 130 * s, 44 * s, { alpha: a * 0.9, weight: 500 });
-        text(`Los ${photos.length} mejores momentos`, W / 2, H / 2 + 220 * s, 40 * s, { color: GOLD, alpha: a, weight: 500 });
+        text(`Los ${photos.length} mejores momentos${live ? " hasta ahora" : ""}`, W / 2, H / 2 + 220 * s, 40 * s, { color: GOLD, alpha: a, weight: 500 });
       });
     }
 
@@ -284,10 +287,10 @@ export async function renderVideo(opts: RenderOptions): Promise<{ blob: Blob; ex
       const a = clamp((t - (photosEnd - FADE)) / FADE) * clamp((total - t) / 0.6);
       card(a, () => {
         if (winnerName) {
-          text("Mejor fotógrafo de la noche", W / 2, H / 2 - 140 * s, 44 * s, { color: GOLD, alpha: a, weight: 500 });
-          text(`🏆 ${winnerName}`, W / 2, H / 2 - 30 * s, 100 * s, { alpha: a });
+          text(live ? "Va ganando" : "Mejor fotógrafo de la noche", W / 2, H / 2 - 140 * s, 44 * s, { color: GOLD, alpha: a, weight: 500 });
+          text(`${live ? "📸" : "🏆"} ${winnerName}`, W / 2, H / 2 - 30 * s, 100 * s, { alpha: a });
         }
-        text("¡Gracias por compartir nuestro día!", W / 2, H / 2 + (winnerName ? 110 : 0) * s, 52 * s, { alpha: a, weight: 500 });
+        text(live ? "¡Sigue tomando fotos!" : "¡Gracias por compartir nuestro día!", W / 2, H / 2 + (winnerName ? 110 : 0) * s, 52 * s, { alpha: a, weight: 500 });
         text(title, W / 2, H / 2 + (winnerName ? 200 : 100) * s, 56 * s, { color: GOLD, alpha: a });
       });
     }

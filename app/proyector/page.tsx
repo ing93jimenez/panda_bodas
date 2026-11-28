@@ -16,6 +16,10 @@ type Live = {
   totalPhotos: number;
 };
 type Stage = "live" | "drumroll" | "winner" | "video" | "gallery";
+type LiveVideo = { url: string; at: string };
+
+/** Si el proyector se abre poco después de publicar un video en vivo, igual se reproduce. */
+const FRESH_MS = 3 * 60_000;
 
 export default function Proyector() {
   const [live, setLive] = useState<Live | null>(null);
@@ -25,7 +29,43 @@ export default function Proyector() {
   const origin = useOrigin();
   const started = useRef(false);
   const messages = useFeaturedMessages();
+  const [liveVideo, setLiveVideo] = useState<LiveVideo | null>(null);
+  const [soundOn, setSoundOn] = useState(false);
+  const seenAt = useRef<string | null | undefined>(undefined);
+  const liveRef = useRef<HTMLVideoElement>(null);
 
+  // Videos en vivo enviados desde el admin durante la fiesta.
+  useEffect(
+    () =>
+      startPolling(() => {
+        api<{ liveVideo: LiveVideo | null }>("/api/projector")
+          .then(({ liveVideo: v }) => {
+            if (!v) {
+              setLiveVideo(null); // el admin lo quitó
+              if (seenAt.current === undefined) seenAt.current = null;
+              return;
+            }
+            const first = seenAt.current === undefined;
+            if (v.at === seenAt.current) return;
+            seenAt.current = v.at;
+            if (first && Date.now() - Date.parse(v.at) > FRESH_MS) return; // video viejo: no repetir al abrir
+            setLiveVideo(v);
+          })
+          .catch(() => {});
+      }, 5000),
+    [],
+  );
+
+  // Intenta reproducir con sonido; si el navegador no lo permite, sin sonido.
+  useEffect(() => {
+    const v = liveRef.current;
+    if (!v || !liveVideo) return;
+    v.muted = !soundOn;
+    v.play().catch(() => {
+      v.muted = true;
+      void v.play().catch(() => {});
+    });
+  }, [liveVideo, soundOn]);
 
   useEffect(
     () =>
@@ -71,6 +111,41 @@ export default function Proyector() {
       onClick={next}
       title="Clic para avanzar"
     >
+      {stage === "live" && (
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            setSoundOn(true);
+          }}
+          className={`fixed top-4 right-4 z-50 rounded-full px-4 py-2 text-sm font-semibold ${
+            soundOn ? "bg-black/10 text-muted" : "bg-gold text-white shadow-lg animate-pulse"
+          }`}
+        >
+          {soundOn ? "🔊 Sonido activado" : "🔇 Toca aquí para activar el sonido de los videos"}
+        </button>
+      )}
+
+      {stage === "live" && liveVideo && (
+        <div className="fixed inset-0 z-40 bg-black" onClick={(e) => e.stopPropagation()}>
+          <video
+            key={liveVideo.at}
+            ref={liveRef}
+            src={liveVideo.url}
+            autoPlay
+            playsInline
+            muted={!soundOn}
+            className="w-full h-full object-contain"
+            onEnded={() => setLiveVideo(null)}
+          />
+          <button
+            onClick={() => setLiveVideo(null)}
+            className="absolute top-4 left-4 rounded-full bg-white/15 text-white px-4 py-2 text-sm"
+          >
+            ✕ Volver al ranking
+          </button>
+        </div>
+      )}
+
       {stage === "live" && live && (
         <div className="flex-1 grid grid-cols-[1fr_auto] gap-12 p-12">
           <div className="flex flex-col min-h-0">

@@ -19,6 +19,8 @@ export function VideoMaker({ state, onDone }: { state: AdminState; onDone: () =>
   const [format, setFormat] = useState<VideoFormat>("16:9");
   const [spp, setSpp] = useState(4);
   const [music, setMusic] = useState<File | null>(null);
+  const [songBusy, setSongBusy] = useState("");
+  const ended = state.event.status === "ended";
   const [progress, setProgress] = useState<{ f: number; label: string } | null>(null);
   const [result, setResult] = useState<{ url: string; blob: Blob; ext: string; mime: string } | null>(null);
   const [error, setError] = useState("");
@@ -30,7 +32,85 @@ export function VideoMaker({ state, onDone }: { state: AdminState; onDone: () =>
   const segmentCount = buildSegments(Math.min(count, max), usedMessages.length).length;
 
   const chosen = ranked.slice(0, count);
-  const winner = state.board.find((b) => b.guestId === state.event.winner_guest_id)?.name ?? (state.board[0]?.eligible ? state.board[0].name : null);
+  // Durante la fiesta el video dice "Va ganando: X"; al final, el ganador oficial.
+  const leader = state.board[0]?.eligible ? state.board[0].name : null;
+  const winner = ended ? (state.board.find((b) => b.guestId === state.event.winner_guest_id)?.name ?? leader) : leader;
+
+  /** La canción elegida en este momento o, si no, la guardada para todos los videos. */
+  async function songFile(): Promise<File | null> {
+    if (music) return music;
+    if (!state.songUrl) return null;
+    setProgress({ f: 0, label: "Descargando la canción…" });
+    const res = await fetch(state.songUrl);
+    if (!res.ok) throw new Error("No se pudo descargar la canción guardada");
+    const blob = await res.blob();
+    return new File([blob], state.event.song_name ?? "cancion.mp3", { type: blob.type || "audio/mpeg" });
+  }
+
+  async function saveSong(file: File) {
+    setSongBusy("Subiendo canción…");
+    try {
+      const n = file.name.toLowerCase();
+      const contentType = n.endsWith(".mp3")
+        ? "audio/mpeg"
+        : n.endsWith(".m4a") || n.endsWith(".mp4")
+          ? "audio/mp4"
+          : n.endsWith(".aac")
+            ? "audio/aac"
+            : file.type || "audio/mpeg";
+      const { path, token } = await api<{ path: string; token: string }>("/api/admin/song", {
+        method: "POST",
+        json: { action: "upload-url", contentType },
+      });
+      const { error } = await browserDb()
+        .storage.from("media")
+        .uploadToSignedUrl(path, token, await file.arrayBuffer(), { contentType, upsert: false });
+      if (error) throw new Error(error.message);
+      await api("/api/admin/song", { method: "POST", json: { action: "set", path, name: file.name } });
+      setMusic(null);
+      onDone();
+    } catch (e) {
+      alert((e as Error).message);
+    }
+    setSongBusy("");
+  }
+
+  async function upload(): Promise<string> {
+    if (!result) throw new Error("Primero genera el video");
+    setProgress({ f: 0.5, label: "Subiendo video…" });
+    const { path, token } = await api<{ path: string; token: string }>("/api/admin/video", {
+      method: "POST",
+      json: { action: "upload-url", ext: result.ext },
+    });
+    const contentType = result.mime.split(";")[0];
+    const { error } = await browserDb()
+      .storage.from("media")
+      .uploadToSignedUrl(path, token, await result.blob.arrayBuffer(), { contentType, upsert: false });
+    if (error) throw new Error(error.message);
+    return path;
+  }
+
+  async function showOnProjector() {
+    setBusy(true);
+    setError("");
+    try {
+      const path = await upload();
+      await api("/api/admin/video", { method: "POST", json: { action: "live", path } });
+      setProgress(null);
+      onDone();
+      alert("¡Listo! El proyector lo reproducirá en unos segundos.");
+    } catch (e) {
+      setError((e as Error).message);
+      setProgress(null);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function liveControl(action: "replay" | "stop") {
+    await api("/api/admin/video", { method: "POST", json: { action } }).catch((e) => alert(e.message));
+    onDone();
+  }
 
   async function generate() {
     setBusy(true);
@@ -44,7 +124,8 @@ export function VideoMaker({ state, onDone }: { state: AdminState; onDone: () =>
         title: state.event.couple_names,
         subtitle: formatDate(state.event.event_date),
         winnerName: winner,
-        music,
+        mode: ended ? "final" : "live",
+        music: await songFile(),
         secondsPerPhoto: spp,
         messages: usedMessages.map((m) => ({ name: m.name, body: m.body })),
         canvas: canvasRef.current ?? undefined,
@@ -65,15 +146,7 @@ export function VideoMaker({ state, onDone }: { state: AdminState; onDone: () =>
     setBusy(true);
     setError("");
     try {
-      setProgress({ f: 0.5, label: "Subiendo video…" });
-      const { path, token } = await api<{ path: string; token: string }>("/api/admin/video", {
-        method: "POST",
-        json: { action: "upload-url", ext: result.ext },
-      });
-      const { error } = await browserDb()
-        .storage.from("media")
-        .uploadToSignedUrl(path, token, result.blob, { contentType: result.mime.split(";")[0], upsert: false });
-      if (error) throw new Error(error.message);
+      const path = await upload();
       await api("/api/admin/video", { method: "POST", json: { action: "publish", path, photoIds: chosen.map((p) => p.id) } });
       setProgress(null);
       onDone();
@@ -123,11 +196,34 @@ export function VideoMaker({ state, onDone }: { state: AdminState; onDone: () =>
             {!featured.length && <span className="text-muted"> — destácalas con ⭐ en la pestaña Dedicatorias</span>}
           </span>
         </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-semibold">Canción (MP3, opcional)</span>
-          <input type="file" accept="audio/*" onChange={(e) => setMusic(e.target.files?.[0] ?? null)} disabled={busy} className="text-xs" />
-          <span className="text-muted text-xs">Se repite si es más corta y se desvanece al final.</span>
-        </label>
+        <div className="flex flex-col gap-1 text-sm sm:col-span-2">
+          <span className="font-semibold">🎵 Canción de los videos</span>
+          {state.event.song_name ? (
+            <div className="flex items-center gap-2 flex-wrap">
+              <span>
+                Guardada: <b>{state.event.song_name}</b>
+              </span>
+              {state.songUrl && <audio src={state.songUrl} controls className="h-8 max-w-[260px]" />}
+            </div>
+          ) : (
+            <span className="text-muted text-xs">Aún no hay canción guardada.</span>
+          )}
+          <label className="text-xs underline text-gold-dark cursor-pointer self-start">
+            {songBusy || (state.event.song_name ? "Cambiar canción guardada (MP3/M4A)" : "Subir canción para todos los videos (MP3/M4A)")}
+            <input
+              type="file"
+              accept="audio/*,.mp3,.m4a"
+              className="hidden"
+              disabled={busy || !!songBusy}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void saveSong(f);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          <span className="text-muted text-xs">Se repite si es más corta y se desvanece al final. Se guarda una vez y la usan todos los videos.</span>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-3">
@@ -136,8 +232,16 @@ export function VideoMaker({ state, onDone }: { state: AdminState; onDone: () =>
         </button>
         {result && (
           <>
-            <button className="btn btn-gold" onClick={publish} disabled={busy}>
-              🚀 Publicar para todos
+            <button className="btn btn-gold" onClick={showOnProjector} disabled={busy}>
+              📽️ Mostrar en el proyector ahora
+            </button>
+            <button
+              className="btn btn-outline"
+              onClick={publish}
+              disabled={busy || !ended}
+              title={ended ? "" : "Disponible después de “Terminar evento”"}
+            >
+              🚀 Publicar como video final
             </button>
             <a className="btn btn-outline" href={result.url} download={`video-boda.${result.ext}`}>
               ⬇️ Descargar
@@ -146,6 +250,9 @@ export function VideoMaker({ state, onDone }: { state: AdminState; onDone: () =>
         )}
       </div>
       <p className="text-xs text-muted">
+        {ended
+          ? "El evento terminó: el video muestra al ganador oficial. “Publicar como video final” lo deja en los resultados para todos."
+          : "Durante la fiesta el video dice “Va ganando…” y solo se ve en el proyector; no revela fotos a los invitados en sus celulares. El video final se publica después de “Terminar evento”."}{" "}
         El video se graba en tiempo real en este navegador (usa Chrome en computadora y no cambies de pestaña mientras se graba).
       </p>
 
@@ -167,9 +274,24 @@ export function VideoMaker({ state, onDone }: { state: AdminState; onDone: () =>
         <video src={result.url} controls playsInline className={`rounded-xl bg-black mx-auto ${format === "16:9" ? "w-full" : "h-[70vh]"}`} />
       )}
 
+      {state.liveVideoUrl && (
+        <div className="card p-4">
+          <p className="font-semibold text-sm mb-2">📽️ Último video enviado al proyector</p>
+          <video src={state.liveVideoUrl} controls playsInline className="rounded-xl bg-black w-full max-h-[40vh]" />
+          <div className="flex gap-3 mt-2">
+            <button className="btn btn-outline py-1.5 text-sm" onClick={() => liveControl("replay")}>
+              🔁 Repetir en el proyector
+            </button>
+            <button className="btn btn-outline py-1.5 text-sm" onClick={() => liveControl("stop")}>
+              ⏹️ Quitar del proyector
+            </button>
+          </div>
+        </div>
+      )}
+
       {state.videoUrl && !result && (
         <div>
-          <p className="font-semibold text-sm mb-2">Video publicado actualmente:</p>
+          <p className="font-semibold text-sm mb-2">Video final publicado:</p>
           <video src={state.videoUrl} controls playsInline className="rounded-xl bg-black w-full max-h-[60vh]" />
         </div>
       )}

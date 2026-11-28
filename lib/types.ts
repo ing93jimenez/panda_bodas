@@ -12,6 +12,10 @@ export interface EventRow {
   top_count: number;
   video_path: string | null;
   ai_context: string;
+  live_video_path: string | null;
+  live_video_at: string | null;
+  song_path: string | null;
+  song_name: string | null;
 }
 
 export interface GuestRow {

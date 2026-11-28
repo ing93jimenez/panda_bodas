@@ -24,6 +24,8 @@ export type AdminPhoto = {
 export type AdminState = {
   event: EventRow;
   videoUrl: string | null;
+  liveVideoUrl: string | null;
+  songUrl: string | null;
   board: LeaderboardEntry[];
   guests: { id: string; name: string; claimed: boolean; photos: number; canDelete: boolean }[];
   photos: AdminPhoto[];

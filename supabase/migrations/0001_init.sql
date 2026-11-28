@@ -122,3 +122,9 @@ alter table public.people enable row level security;
 
 alter table public.photos add column people text[] not null default '{}';
 alter table public.event add column ai_context text not null default '' check (char_length(ai_context) <= 1000);
+
+-- 0006: video en vivo para el proyector y canción guardada para los videos
+alter table public.event add column live_video_path text;
+alter table public.event add column live_video_at timestamptz;
+alter table public.event add column song_path text;
+alter table public.event add column song_name text;
