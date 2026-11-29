@@ -4,8 +4,10 @@ import { requireAdmin } from "@/lib/auth";
 import { db, BUCKET } from "@/lib/supabase/admin";
 import { getEvent } from "@/lib/data";
 import { fail, ok } from "@/lib/http";
+import { removeMedia } from "@/lib/media";
 
-const PATH = /^videos\/[0-9a-f-]{36}\.(mp4|webm)$/;
+/** Ruta en Supabase o URL pública de Vercel Blob (videos grandes). */
+const PATH = /^(videos\/[0-9a-f-]{36}\.(mp4|webm)|https:\/\/[\w.-]+\.public\.blob\.vercel-storage\.com\/videos\/[\w.-]+\.(mp4|webm|mov))$/;
 const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("upload-url"), ext: z.enum(["mp4", "webm"]) }),
   /** Video final: se publica al terminar el evento y define el Top que ven todos. */
@@ -47,7 +49,7 @@ export async function POST(req: Request) {
     if (error) return fail(error.message, 500);
     // Se borra el video en vivo anterior para no llenar el almacenamiento gratuito.
     if (event.live_video_path && event.live_video_path !== b.path && event.live_video_path !== event.video_path)
-      await db().storage.from(BUCKET).remove([event.live_video_path]);
+      await removeMedia(event.live_video_path);
     return ok({ ok: true });
   }
 

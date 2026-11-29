@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { browserDb } from "@/lib/supabase/browser";
+import { upload as blobUpload } from "@vercel/blob/client";
 import { buildSegments, estimateDuration, renderVideo, type VideoFormat } from "@/lib/video/render";
 import { useFeaturedMessages } from "@/components/FeaturedMessages";
 import type { AdminState } from "./types";
@@ -83,17 +84,37 @@ export function VideoMaker({ state, onDone }: { state: AdminState; onDone: () =>
 
   async function upload(): Promise<string> {
     if (!result) throw new Error("Primero genera el video");
-    setProgress({ f: 0.5, label: "Subiendo video…" });
-    const { path, token } = await api<{ path: string; token: string }>("/api/admin/video", {
-      method: "POST",
-      json: { action: "upload-url", ext: result.ext },
-    });
+    const mb = (result.blob.size / 1024 / 1024).toFixed(0);
+    setProgress({ f: 0, label: `Subiendo video (${mb} MB)…` });
     const contentType = result.mime.split(";")[0];
-    const { error } = await browserDb()
-      .storage.from("media")
-      .uploadToSignedUrl(path, token, await result.blob.arrayBuffer(), { contentType, upsert: false });
-    if (error) throw new Error(error.message);
-    return path;
+    // Vercel Blob: sin el límite de 50 MB; se sube por partes y reintenta solo.
+    const blob = await blobUpload(`videos/boda.${result.ext}`, new Blob([await result.blob.arrayBuffer()], { type: contentType }), {
+      access: "public",
+      handleUploadUrl: "/api/admin/blob-upload",
+      contentType,
+      multipart: true,
+      onUploadProgress: ({ percentage }) => setProgress({ f: percentage / 100, label: `Subiendo video (${mb} MB)… ${Math.round(percentage)} %` }),
+    });
+    return blob.url;
+  }
+
+  /** Abre el menú de compartir del celular: "Guardar video" (Fotos), Instagram, WhatsApp… */
+  async function shareVideo() {
+    if (!result) return;
+    const type = result.mime.split(";")[0];
+    const file = new File([await result.blob.arrayBuffer()], `video-boda-laura-sebas.${result.ext}`, { type });
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: "Nuestra boda" });
+      } catch {
+        /* el usuario cerró el menú */
+      }
+    } else {
+      const a = document.createElement("a");
+      a.href = result.url;
+      a.download = file.name;
+      a.click();
+    }
   }
 
   async function showOnProjector() {
@@ -265,6 +286,9 @@ export function VideoMaker({ state, onDone }: { state: AdminState; onDone: () =>
               title={ended ? "" : "Disponible después de “Terminar evento”"}
             >
               🚀 Publicar como video final
+            </button>
+            <button className="btn btn-outline" onClick={shareVideo}>
+              📲 Guardar / compartir
             </button>
             <a className="btn btn-outline" href={result.url} download={`video-boda.${result.ext}`}>
               ⬇️ Descargar

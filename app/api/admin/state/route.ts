@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { getLeaderboard, getPhotos, signedUrls } from "@/lib/data";
+import { mediaUrls } from "@/lib/media";
 import { rankPhotos } from "@/lib/ranking";
 import { ok } from "@/lib/http";
 
@@ -23,7 +24,7 @@ export async function GET() {
   const ranked = rankPhotos(photos);
   const rankIndex = new Map(ranked.map((p, i) => [p.id, i + 1]));
   const extra = [event.video_path, event.live_video_path, event.song_path].filter((p): p is string => !!p);
-  const extraUrls = await signedUrls(extra);
+  const extraUrls = await mediaUrls(extra);
   const video = event.video_path ? extraUrls.get(event.video_path) : null;
   const liveVideoUrl = event.live_video_path ? (extraUrls.get(event.live_video_path) ?? null) : null;
   const songUrl = event.song_path ? (extraUrls.get(event.song_path) ?? null) : null;

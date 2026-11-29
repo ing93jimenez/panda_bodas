@@ -29,7 +29,7 @@ const FPS = 30;
 const FADE = 0.9; // segundos de fundido
 const INTRO = 3.5;
 const OUTRO = 4.5;
-const MAX_BYTES = 45 * 1024 * 1024; // límite de Supabase gratis: 50 MB
+const TARGET_BYTES = 120 * 1024 * 1024; // tamaño objetivo; se sube a Vercel Blob (sin límite de 50 MB)
 
 const GOLD = "#c9a66b";
 const IVORY = "#faf6ee";
@@ -130,7 +130,7 @@ export async function renderVideo(opts: RenderOptions): Promise<{ blob: Blob; ex
   const { mime, ext } = pickMimeType();
   const videoStream = canvas.captureStream(FPS);
   const stream = new MediaStream([...videoStream.getVideoTracks(), ...(audioTrack ? [audioTrack] : [])]);
-  const bitrate = Math.min(6_000_000, Math.floor((MAX_BYTES * 8) / total) - 160_000);
+  const bitrate = Math.min(5_000_000, Math.floor((TARGET_BYTES * 8) / total) - 160_000);
   const recorder = new MediaRecorder(stream, {
     mimeType: mime,
     videoBitsPerSecond: Math.max(1_000_000, bitrate),
@@ -318,6 +318,5 @@ export async function renderVideo(opts: RenderOptions): Promise<{ blob: Blob; ex
   bitmaps.forEach((b) => b.close());
 
   const blob = new Blob(chunks, { type: mime.split(";")[0] });
-  if (blob.size > 50 * 1024 * 1024) throw new Error("El video quedó muy pesado; elige menos fotos.");
   return { blob, ext, mime };
 }

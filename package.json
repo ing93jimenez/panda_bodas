@@ -13,6 +13,7 @@
     "@anthropic-ai/sdk": "1.6.0",
     "@google/genai": "3.0.0",
     "@supabase/supabase-js": "2.119.0",
+    "@vercel/blob": "2.9.0",
     "browser-image-compression": "2.0.2",
     "jszip": "3.10.2",
     "next": "16.4.5",

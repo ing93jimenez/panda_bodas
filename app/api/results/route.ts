@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { getLeaderboard, signedUrls } from "@/lib/data";
+import { mediaUrls } from "@/lib/media";
 import { fail, ok } from "@/lib/http";
 import { isAdmin } from "@/lib/auth";
 
@@ -19,8 +20,8 @@ export async function GET() {
   let video: { url: string; downloadUrl: string } | null = null;
   if (event.video_path) {
     const [v, vd] = await Promise.all([
-      signedUrls([event.video_path]),
-      signedUrls([event.video_path], { download: true }),
+      mediaUrls([event.video_path]),
+      mediaUrls([event.video_path], { download: true }),
     ]);
     video = { url: v.get(event.video_path)!, downloadUrl: vd.get(event.video_path)! };
   }
