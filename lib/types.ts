@@ -45,6 +45,8 @@ export interface PhotoRow {
   challenge_ok: boolean | null;
   challenge_manual: boolean;
   people: string[];
+  /** Versión editada con IA que se usa en el álbum (el original nunca se modifica). */
+  edited_path: string | null;
   created_at: string;
 }
 

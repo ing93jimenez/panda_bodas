@@ -12,4 +12,7 @@ export const env = {
   geminiKey: () => process.env.GEMINI_API_KEY,
   claudeModel: () => process.env.CLAUDE_MODEL || "claude-opus-5-5",
   geminiModel: () => process.env.GEMINI_MODEL || "gemini-3.5-flash",
+  /** Modelos de Gemini para editar fotos (principal y respaldo). */
+  geminiImageModels: () =>
+    (process.env.GEMINI_IMAGE_MODELS || "gemini-3-pro-image,gemini-3.1-flash-image").split(",").map((m) => m.trim()),
 };

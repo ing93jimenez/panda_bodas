@@ -14,7 +14,7 @@ export async function GET() {
     getLeaderboard(),
     getPhotos({ includeDeleted: true }),
   ]);
-  const urls = await signedUrls(allPhotos.map((p) => p.storage_path));
+  const urls = await signedUrls(allPhotos.flatMap((p) => (p.edited_path ? [p.storage_path, p.edited_path] : [p.storage_path])));
   const names = new Map(guests.map((g) => [g.id, g.name]));
   const counts = new Map<string, number>();
   for (const p of photos) counts.set(p.guest_id, (counts.get(p.guest_id) ?? 0) + 1);
@@ -47,7 +47,10 @@ export async function GET() {
         id: p.id,
         photographer: names.get(p.guest_id) ?? "",
         guestId: p.guest_id,
-        url: urls.get(p.storage_path) ?? null,
+        // La versión editada (si la hay) es la que se ve y la que usa el video.
+        url: urls.get(p.edited_path ?? p.storage_path) ?? null,
+        originalUrl: urls.get(p.storage_path) ?? null,
+        edited: !!p.edited_path,
         status: p.status,
         score: p.score,
         fineScore: p.fine_score,

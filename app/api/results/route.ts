@@ -14,7 +14,7 @@ export async function GET() {
   const byId = new Map(photos.map((p) => [p.id, p]));
   const names = new Map(guests.map((g) => [g.id, g.name]));
   const top = event.top_photo_ids.map((id) => byId.get(id)).filter((p) => !!p);
-  const paths = top.map((p) => p.storage_path);
+  const paths = top.map((p) => p.edited_path ?? p.storage_path);
   const [view, dl] = await Promise.all([signedUrls(paths), signedUrls(paths, { download: true })]);
 
   let video: { url: string; downloadUrl: string } | null = null;
@@ -36,8 +36,8 @@ export async function GET() {
       id: p.id,
       score: p.score,
       photographer: names.get(p.guest_id) ?? "",
-      url: view.get(p.storage_path),
-      downloadUrl: dl.get(p.storage_path),
+      url: view.get(p.edited_path ?? p.storage_path),
+      downloadUrl: dl.get(p.edited_path ?? p.storage_path),
       width: p.width,
       height: p.height,
     })),

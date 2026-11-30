@@ -5,6 +5,8 @@ export type AdminPhoto = {
   photographer: string;
   guestId: string;
   url: string | null;
+  originalUrl: string | null;
+  edited: boolean;
   status: string;
   score: number | null;
   fineScore: number | null;

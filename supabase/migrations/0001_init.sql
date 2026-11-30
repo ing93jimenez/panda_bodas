@@ -128,3 +128,18 @@ alter table public.event add column live_video_path text;
 alter table public.event add column live_video_at timestamptz;
 alter table public.event add column song_path text;
 alter table public.event add column song_name text;
+
+-- 0007: editor con IA (versiones editadas; el original nunca se modifica)
+create table public.photo_edits (
+  id uuid primary key default gen_random_uuid(),
+  photo_id uuid not null references public.photos(id) on delete cascade,
+  source_edit_id uuid references public.photo_edits(id) on delete set null,
+  storage_path text not null,
+  preset text,
+  prompt text,
+  model text,
+  created_at timestamptz not null default now()
+);
+create index photo_edits_photo_idx on public.photo_edits (photo_id);
+alter table public.photo_edits enable row level security;
+alter table public.photos add column edited_path text;

@@ -12,6 +12,7 @@ import { ChallengesAdmin } from "@/components/admin/ChallengesAdmin";
 import { MessagesAdmin } from "@/components/admin/MessagesAdmin";
 import { PeopleAdmin } from "@/components/admin/PeopleAdmin";
 import { AiCheck } from "@/components/admin/AiCheck";
+import { PhotoEditor } from "@/components/admin/PhotoEditor";
 import type { AdminState } from "@/components/admin/types";
 
 type Tab = "resumen" | "invitados" | "personas" | "fotos" | "retos" | "dedicatorias" | "video";
@@ -302,6 +303,7 @@ function Guests({ state, onChange }: { state: AdminState; onChange: () => void }
 function Photos({ state, onChange }: { state: AdminState; onChange: () => void }) {
   const [busy, setBusy] = useState("");
   const [filter, setFilter] = useState<string>("all");
+  const [editing, setEditing] = useState<{ id: string; photographer: string } | null>(null);
 
   async function rescore() {
     setBusy("Calificando…");
@@ -390,6 +392,16 @@ function Photos({ state, onChange }: { state: AdminState; onChange: () => void }
 
   return (
     <div>
+      {editing && (
+        <PhotoEditor
+          photoId={editing.id}
+          photographer={editing.photographer}
+          onClose={() => {
+            setEditing(null);
+            onChange();
+          }}
+        />
+      )}
       <div className="flex flex-wrap gap-3 mb-4 items-center">
         <button className="btn btn-gold py-2" onClick={rescore} disabled={!!busy}>
           🤖 Recalificar pendientes ({state.stats.pending + state.stats.failed})
@@ -436,10 +448,21 @@ function Photos({ state, onChange }: { state: AdminState; onChange: () => void }
         {shown.map((p) => (
           <div key={p.id} className={`card overflow-hidden ${p.deleted ? "opacity-60" : ""}`}>
             {p.url && (
-              <a href={p.url} target="_blank" rel="noreferrer">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={p.url} alt="" loading="lazy" className="w-full aspect-square object-cover" />
-              </a>
+              <div className="relative">
+                <a href={p.url} target="_blank" rel="noreferrer">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={p.url} alt="" loading="lazy" className="w-full aspect-square object-cover" />
+                </a>
+                {p.edited && <span className="absolute top-1 left-1 text-[10px] bg-ink/70 text-ivory rounded px-1.5 py-0.5">✨ editada</span>}
+                {!p.deleted && (
+                  <button
+                    className="absolute bottom-1 right-1 rounded-full bg-ink/75 text-ivory text-xs px-3 py-1.5"
+                    onClick={() => setEditing({ id: p.id, photographer: p.photographer })}
+                  >
+                    ✨ Editar
+                  </button>
+                )}
+              </div>
             )}
             <div className="p-2 text-xs flex flex-col gap-1">
               <p className="font-semibold truncate">
