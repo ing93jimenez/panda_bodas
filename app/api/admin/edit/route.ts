@@ -102,7 +102,13 @@ export async function POST(req: Request) {
     });
     if (error) throw new Error(error.message);
   } catch (e) {
-    return fail(`La IA no pudo editar la foto: ${e instanceof Error ? e.message : String(e)}`, 502);
+    const msg = e instanceof Error ? e.message : String(e);
+    if (/429|quota|RESOURCE_EXHAUSTED/i.test(msg))
+      return fail(
+        "Tu cuenta de Gemini no tiene cuota para editar imágenes. Activa la facturación en aistudio.google.com → Get API key → tu proyecto → “Set up billing”, y vuelve a intentar.",
+        402,
+      );
+    return fail(`La IA no pudo editar la foto: ${msg}`, 502);
   }
   return ok(await listFor(b.photoId));
 }
